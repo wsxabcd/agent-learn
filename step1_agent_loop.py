@@ -87,6 +87,15 @@ def write_file(path: str, content: str) -> str:
     return f"已写入 {len(content)} 个字符到 {path}"
 
 
+def list_files(directory: str = ".") -> str:
+    """列出指定目录下的文件和子文件夹,每行一个"""
+    try:
+        entries = sorted(os.listdir(directory))
+    except FileNotFoundError:
+        return f"目录不存在: {directory}"
+    return "\n".join(entries) if entries else "(空目录)"
+
+
 class Tool:
     """一个工具 = 名字 + 函数 + 说明书 + 参数,全部写在一处"""
 
@@ -113,24 +122,43 @@ class Tool:
         }
 
 TOOLS = [
-      Tool("add", add, "两数相加,返回 a+b",
-           {"a": {"type": "number"}, "b": {"type": "number"}}, ["a", "b"]),
-      Tool("multiply", multiply, "两数相乘,返回 a*b",
-           {"a": {"type": "number"}, "b": {"type": "number"}}, ["a", "b"]),
-      Tool("get_weather", get_weather, "查询某个城市今天的天气",
-           {"city": {"type": "string"}}, ["city"]),
-      Tool("double", double, "把一个数翻倍,返回 x*2",
-           {"x": {"type": "number"}}, ["x"]),
-      Tool("get_current_time", get_current_time, "获取当前日期和时间",
+      Tool("add", add,
+           "两数相加,返回 a+b",
+           {"a": {"type": "number"}, "b": {"type": "number"}},
+           ["a", "b"]),
+      Tool("multiply", multiply,
+           "两数相乘,返回 a*b",
+           {"a": {"type": "number"}, "b": {"type": "number"}},
+           ["a", "b"]),
+      Tool("get_weather", get_weather,
+           "查询某个城市今天的天气",
+           {"city": {"type": "string"}},
+           ["city"]),
+      Tool("double", double,
+           "把一个数翻倍,返回 x*2",
+           {"x": {"type": "number"}},
+           ["x"]),
+      Tool("get_current_time", get_current_time,
+           "获取当前日期和时间",
            {"fmt": {"type": "string", "description": "时间格式,如 %H:%M:%S"}}, []),
-      Tool("divide", divide, "a 除以 b",
-           {"a": {"type": "number"}, "b": {"type": "number"}}, ["a", "b"]),
-      Tool("read_file", read_file, "读取一个文本文件的内容",
-           {"path": {"type": "string", "description": "文件路径"}}, ["path"]),
-      Tool("write_file", write_file, "把内容写入文本文件",
+      Tool("divide", divide,
+           "a 除以 b",
+           {"a": {"type": "number"}, "b": {"type": "number"}},
+           ["a", "b"]),
+      Tool("read_file", read_file,
+           "读取一个文本文件的内容",
+           {"path": {"type": "string", "description": "文件路径"}},
+           ["path"]),
+      Tool("write_file", write_file,
+           "把内容写入文本文件,会覆盖已有内容",
            {"path": {"type": "string", "description": "文件路径"},
             "content": {"type": "string", "description": "要写入的内容"}},
            ["path", "content"]),
+      Tool("list_files", list_files,
+           "列出指定目录下的文件名和子文件夹,每行一个。只看有哪些文件时用它,看文件内容用 read_file",
+           {"directory": {"type": "string",
+                          "description": "目录路径(文件夹),例如 '.' 表示当前目录,默认 '.'"}},
+           []),
   ]
 
 
@@ -140,8 +168,8 @@ OPENAI_TOOLS = [t.to_openai() for t in TOOLS]
 
 messages = [
       {"role": "system", "content":
-          "你是一个助手。需要算数就调用 add / multiply,需要查天气就调用 get_weather。"
-          "算完、查完再回答用户。"},
+          "你是一个能读写文件、列目录、查天气、算数的助手。"
+          "收到任务后自己判断需要调用哪些工具,一步步完成,最后给出清晰的结果。"},
   ]
 
 # ---------- 3. 核心:agent 循环 ----------
@@ -190,4 +218,4 @@ def run_agent(user_input: str, max_turns: int = 8):
 
 if __name__ == "__main__":
     # 一个问题里同时逼模型做两件事:算数 + 查天气,你会看到循环转好几轮
-    run_agent("读一下 测试文件.txt 的内容,把它变成全大写,写回到 测试文件2.txt")
+    run_agent("看看当前目录下有哪些文件")
