@@ -96,6 +96,13 @@ def list_files(directory: str = ".") -> str:
     return "\n".join(entries) if entries else "(空目录)"
 
 
+def remember(fact: str) -> str:
+    """把一条重要事实写入长期记忆文件,程序下次运行也记得"""
+    with open(MEMORY_FILE, "a", encoding="utf-8") as f:
+        f.write(fact + "\n")
+    return f"已记住: {fact}"
+
+
 class Tool:
     """一个工具 = 名字 + 函数 + 说明书 + 参数,全部写在一处"""
 
@@ -159,6 +166,10 @@ TOOLS = [
            {"directory": {"type": "string",
                           "description": "目录路径(文件夹),例如 '.' 表示当前目录,默认 '.'"}},
            []),
+      Tool("remember", remember,
+           "把一条重要事实写入长期记忆,程序下次运行也记得。当用户说'记住…'时调用",
+           {"fact": {"type": "string", "description": "要长期记住的事实"}},
+           ["fact"]),
   ]
 
 
@@ -172,9 +183,61 @@ messages = [
           "收到任务后自己判断需要调用哪些工具,一步步完成,最后给出清晰的结果。"},
   ]
 
+
+MAX_HISTORY_CHARS = 1500  # 历史字符数超过这个就触发压缩
+MEMORY_FILE = "memory.txt"  # 长期记忆文件:跨运行都记得
+
+
+def _msg_content(m):
+    """从 dict 或 pydantic 消息对象里取出文本内容"""
+    if isinstance(m, dict):
+        return str(m.get("content") or "")
+    return str(getattr(m, "content", None) or "")
+
+
+def dump_messages():
+    """透视镜:打印 messages 里每一条的角色和内容开头"""
+    print("\n===== messages 里现在有什么 =====")
+    for i, m in enumerate(messages):
+        role = m["role"] if isinstance(m, dict) else getattr(m, "role", "?")
+        preview = _msg_content(m)[:40].replace("\n", " ")
+        print(f"  [{i}] {role:10} | {preview}")
+
+
+def compress_history():
+    """历史太长时,把整个历史压成一段摘要,清空重来"""
+    global messages  # 因为要"重新赋值"messages,必须声明 global
+    total = sum(len(_msg_content(m)) for m in messages)
+    if total < MAX_HISTORY_CHARS:
+        return  # 还短,不压
+
+    system = messages[0]
+    old_text = "\n".join(_msg_content(m) for m in messages[1:])
+    r = client.chat.completions.create(
+        model=MODEL,
+        messages=[
+            {"role": "system", "content": "把下面的对话历史压缩成 150 字以内的摘要,只保留关键事实。"},
+            {"role": "user", "content": old_text},
+        ],
+    )
+    summary = r.choices[0].message.content
+    messages = [system, {"role": "system", "content": f"[之前的对话摘要] {summary}"}]
+    print(f"  [压缩] 历史 {total} 字符 → 摘要 {len(summary)} 字符")
+
+
+def load_long_term_memory():
+    """启动时把长期记忆文件读回 messages(跨运行持久)"""
+    if os.path.exists(MEMORY_FILE):
+        with open(MEMORY_FILE, encoding="utf-8") as f:
+            content = f.read().strip()
+        if content:
+            messages.append({"role": "system", "content": f"[长期记忆] {content}"})
+            print(f"  [记忆] 已加载长期记忆({len(content)} 字符)")
+
 # ---------- 3. 核心:agent 循环 ----------
 def run_agent(user_input: str, max_turns: int = 8):
     # 只把新问题追加进去,不清空历史
+    compress_history()  # 先检查历史是否太长
     messages.append({"role": "user", "content": user_input})
 
 
@@ -184,6 +247,8 @@ def run_agent(user_input: str, max_turns: int = 8):
         resp = client.chat.completions.create(
             model=MODEL, messages=messages, tools=OPENAI_TOOLS)
         msg = resp.choices[0].message
+        u = resp.usage
+        print(f"  [用量] 发送 {u.prompt_tokens} tokens(上下文)/ 回复 {u.completion_tokens} tokens")
 
         if msg.tool_calls:
             # 模型说:"我想调用工具" -> 我们去真正执行它
@@ -210,12 +275,15 @@ def run_agent(user_input: str, max_turns: int = 8):
             # 模型不给工具调用了 -> 这就是最终答案
             messages.append(msg)  # 最终回答也记进历史,下一轮才接得上
             print(f"  [回答] 最终回答: {msg.content}")
+            dump_messages()  # 每次回答完,展示一下 messages 现在长啥样
             return msg.content
 
     print("  [警告] 达到最大轮数仍未结束")
     return None
 
 
+load_long_term_memory()  # 启动时加载长期记忆
+
+
 if __name__ == "__main__":
-    # 一个问题里同时逼模型做两件事:算数 + 查天气,你会看到循环转好几轮
-    run_agent("看看当前目录下有哪些文件")
+    run_agent("我叫什么?我喜欢喝什么?")
