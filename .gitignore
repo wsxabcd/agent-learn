@@ -9,8 +9,9 @@ __pycache__/
 .venv/
 venv/
 
-# 练习生成的临时文件
+# 练习/运行生成的临时产物
 测试文件*.txt
+summary.txt
 
 # 长期记忆(可能含个人信息,不上传)
 memory.txt
