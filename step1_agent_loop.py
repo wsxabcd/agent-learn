@@ -208,7 +208,62 @@ TOOL_FUNCS = {t.name: t.func for t in TOOLS}
 OPENAI_TOOLS = [t.to_openai() for t in TOOLS]
 
 
+class Agent:
+    """一个 agent = 名字 + 人设 + 工具 + 记忆"""
 
+    def __init__(self, name, system_prompt, tools):
+        self.name = name
+        self.system_prompt = system_prompt
+        self.tools = tools
+        self.tool_funcs = {t.name: t.func for t in tools}
+        self.openai_tools = [t.to_openai() for t in tools]
+        self.messages = [{"role": "system", "content": system_prompt}]
+
+    def run(self, user_input, max_turns=6):
+        self.messages.append({"role": "user", "content": user_input})
+        for turn in range(1, max_turns + 1):
+            resp = client.chat.completions.create(
+                model=MODEL, messages=self.messages, tools=self.openai_tools)
+            msg = resp.choices[0].message
+            if msg.tool_calls:
+                self.messages.append(msg)
+                for tc in msg.tool_calls:
+                    name = tc.function.name
+                    args = json.loads(tc.function.arguments)
+                    print(f"  [{self.name}] 调工具 {name}({args})")
+                    try:
+                        result = self.tool_funcs[name](**args)
+                    except Exception as e:
+                        result = f"工具出错: {e}"
+                    self.messages.append({"role": "tool", "tool_call_id": tc.id, "content": str(result)})
+                continue
+            else:
+                self.messages.append(msg)
+                return msg.content
+        return "(未完成)"
+
+
+MATH_TOOLS = [t for t in TOOLS if t.name in ("add", "multiply", "divide", "double")]
+FILE_TOOLS = [t for t in TOOLS if t.name in ("read_file", "write_file", "list_files")]
+
+math_agent = Agent("数学专员", "你是数学专员,只负责算数。", MATH_TOOLS)
+file_agent = Agent("文件专员", "你是文件专员,只负责读写文件。", FILE_TOOLS)
+
+
+def dispatch(task: str):
+    """调度员:判断任务该派给哪个专员"""
+    r = client.chat.completions.create(
+        model=MODEL,
+        messages=[
+            {"role": "system", "content": "你是调度员。根据任务判断派给谁,只回答一个词:math(算数)或 file(文件)。"},
+            {"role": "user", "content": task},
+        ],
+    )
+    choice = r.choices[0].message.content.strip()
+    print(f"[调度员] 决定派给: {choice}")
+    if "file" in choice:
+        return file_agent.run(task)
+    return math_agent.run(task)
 
 SYSTEM_PROMPT = ("你是一个能读写文件、列目录、查天气、算数的助手。"
                    "收到任务后自己判断需要调用哪些工具,一步步完成,最后给出清晰的结果。")
@@ -400,4 +455,5 @@ def run_skill(skill_name: str, task: str = ""):
 
 
 if __name__ == "__main__":
-      run_skill("analyze_project")
+    print("答案:", dispatch("帮我算 3 加 4"))
+    print("答案:", dispatch("帮我看看当前目录有哪些文件"))
