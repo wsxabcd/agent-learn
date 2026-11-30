@@ -351,5 +351,26 @@ def judge(question: str, answer: str, expected: str) -> bool:
     return "对" in verdict and "错" not in verdict
 
 
+def make_plan(task: str) -> str:
+    """第一步:让模型为任务生成一个分步计划"""
+    resp = client.chat.completions.create(
+        model=MODEL,
+        messages=[
+            {"role": "system", "content": "你是任务规划者。把任务拆解成分步计划,每步一行,用 1. 2. 3."
+                                          "编号, 只输出计划本身, 不要执行。"},
+            {"role": "user", "content": task},
+    ],
+    )
+    return resp.choices[0].message.content
+
+
+def run_planned_agent(task: str, max_turns: int = 12):
+    """第二步:先规划,再带着计划执行"""
+    plan = make_plan(task)
+    print(f"\n===== 【计划】 =====\n{plan}\n===== 【开始执行】 =====")
+    reset_memory()
+    messages.append({"role": "system", "content": f"你的执行计划如下,请严格按照计划逐步完成:\n{plan}"})
+    return run_agent(task)
+
 if __name__ == "__main__":
-      run_eval()
+      run_planned_agent("帮我分析这个项目:列出所有文件,读取主程序文件,用一句话总结它做了什么,把总结写到 summary.txt")
