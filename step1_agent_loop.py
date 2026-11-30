@@ -4,7 +4,7 @@ import json
 import math
 import os
 from datetime import datetime
-
+from fastmcp import FastMCP
 from openai import OpenAI
 
 
@@ -39,6 +39,18 @@ MODEL = "qwen-plus"
 def add(a: float, b: float) -> float:
     """两数相加"""
     return a + b
+
+
+mcp = FastMCP("我的工具")
+
+
+@mcp.tool()
+def add(a: int, b: int) -> int:
+    """两数相加"""
+    return a + b
+
+
+mcp.run()
 
 
 def multiply(a: float, b: float) -> float:
