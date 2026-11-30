@@ -208,11 +208,45 @@ TOOL_FUNCS = {t.name: t.func for t in TOOLS}
 OPENAI_TOOLS = [t.to_openai() for t in TOOLS]
 
 
-messages = [
-      {"role": "system", "content":
-          "你是一个能读写文件、列目录、查天气、算数的助手。"
-          "收到任务后自己判断需要调用哪些工具,一步步完成,最后给出清晰的结果。"},
-  ]
+
+
+SYSTEM_PROMPT = ("你是一个能读写文件、列目录、查天气、算数的助手。"
+                   "收到任务后自己判断需要调用哪些工具,一步步完成,最后给出清晰的结果。")
+
+messages = [{"role": "system", "content": SYSTEM_PROMPT}]
+
+
+def reset_memory():
+    """清空记忆,回到只有系统提示词的初始状态(评测每题都要用)"""
+    global messages
+    messages = [{"role": "system", "content": SYSTEM_PROMPT}]
+
+
+def check_contains(*keywords):
+    """生成一个'答案里是否包含某关键词'的判分函数"""
+    return lambda ans: any(k in ans for k in keywords)
+
+
+TEST_CASES = [
+    ("3 加 4 等于多少?", check_contains("7")),
+    ("5 乘以 6 等于多少?", check_contains("30")),
+    ("北京今天天气怎么样?", check_contains("晴")),
+    ("10 除以 2 等于多少?", check_contains("5")),
+]
+
+
+def run_eval():
+    """跑一遍评测:每题独立记忆,最后报通过率"""
+    total = len(TEST_CASES)
+    passed = 0
+    for i, (question, check) in enumerate(TEST_CASES, 1):
+        reset_memory()  # 关键:每题都用干净记忆
+        print(f"\n========== 评测第 {i} 题: {question} ==========")
+        answer = run_agent(question) or ""
+        ok = check(answer)
+        passed += 1 if ok else 0
+        print(f"  >>> 判分: {'通过' if ok else '失败'}")
+    print(f"\n========== 评测结果: {passed}/{total} 通过 ==========")
 
 
 MAX_HISTORY_CHARS = 1500  # 历史字符数超过这个就触发压缩
@@ -309,5 +343,4 @@ def run_agent(user_input: str, max_turns: int = 8):
 
 
 if __name__ == "__main__":
-    run_agent("我住在哪个城市?")
-    run_agent("我喜欢喝什么?")
+      run_eval()
