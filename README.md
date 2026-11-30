@@ -22,7 +22,7 @@
 | 概念 | 实现 |
 |------|------|
 | Agent Loop | `agent.py` 的 `Agent.run()`(ReAct 循环) |
-| Tool use | `tools.py`:11 个工具 + JSON Schema |
+| Tool use | `tools.py`:11 个工具 + JSON Schema(含真实联网搜索 Tavily) |
 | Memory | 短期(messages)/ 压缩(`compress_messages`)/ 长期(`memory.txt`)+ 向量 RAG(`embed` + `cosine_similarity`) |
 | 容错 | 工具调用 try/except,报错喂回模型自纠 |
 | Planning | `skills.py` 的 `make_plan`(先规划再执行) |

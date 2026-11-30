@@ -28,6 +28,7 @@ client = OpenAI(
                        "https://dashscope.aliyuncs.com/compatible-mode/v1"),
 )
 MODEL = "qwen-plus"
+TAVILY_API_KEY = os.getenv("TAVILY_API_KEY")  # Tavily 联网搜索 key
 
 # 常量
 MAX_HISTORY_CHARS = 1500    # 历史字符数超过这个就触发压缩

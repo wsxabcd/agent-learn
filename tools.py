@@ -1,8 +1,10 @@
 # -*- coding: utf-8 -*-
 """工具定义:Tool 类 + 所有工具函数 + TOOLS 列表。"""
+import json
 import os
+import urllib.request
 from datetime import datetime
-from config import MEMORY_FILE
+from config import MEMORY_FILE, TAVILY_API_KEY
 from memory import embed, cosine_similarity
 
 
@@ -40,12 +42,6 @@ def add(a: float, b: float) -> float:
 def multiply(a: float, b: float) -> float:
     """两数相乘"""
     return a * b
-
-
-def get_weather(city: str) -> str:
-    """查询某个城市今天的天气(这里用假数据,不联网)"""
-    fake = {"北京": "晴, 25°C", "上海": "多云, 28°C", "广州": "小雨, 30°C"}
-    return fake.get(city, f"{city}: 没查到,默认晴天 22°C")
 
 
 def double(x: float) -> float:
@@ -113,14 +109,43 @@ def recall(query: str) -> str:
     return scored[0][1]  # 只把最相关的那条给模型
 
 
+def web_search(query: str) -> str:
+    """联网搜索,返回相关结果(query 是搜索关键词)"""
+    if not TAVILY_API_KEY:
+        return "(未配置 TAVILY_API_KEY,无法联网搜索)"
+    payload = json.dumps({
+        "api_key": TAVILY_API_KEY,
+        "query": query,
+        "max_results": 5,
+    }).encode("utf-8")
+    req = urllib.request.Request(
+        "https://api.tavily.com/search",
+        data=payload,
+        headers={"Content-Type": "application/json"},
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=20) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+    except Exception as e:
+        return f"搜索出错: {e}"
+    results = data.get("results", [])
+    if not results:
+        return "(没搜到结果)"
+    lines = []
+    for r in results:
+        title = r.get("title", "")
+        url = r.get("url", "")
+        content = (r.get("content") or "")[:200]
+        lines.append(f"【{title}】\n{url}\n{content}")
+    return "\n\n".join(lines)
+
+
 # ---------- TOOLS 列表(单一来源,自动派生下面两个) ----------
 TOOLS = [
     Tool("add", add, "两数相加,返回 a+b",
          {"a": {"type": "number"}, "b": {"type": "number"}}, ["a", "b"]),
     Tool("multiply", multiply, "两数相乘,返回 a*b",
          {"a": {"type": "number"}, "b": {"type": "number"}}, ["a", "b"]),
-    Tool("get_weather", get_weather, "查询某个城市今天的天气",
-         {"city": {"type": "string"}}, ["city"]),
     Tool("double", double, "把一个数翻倍,返回 x*2",
          {"x": {"type": "number"}}, ["x"]),
     Tool("get_current_time", get_current_time, "获取当前日期和时间",
@@ -142,4 +167,7 @@ TOOLS = [
     Tool("recall", recall,
          "从长期记忆里检索相关信息。当用户问到需要回忆的事实(名字、偏好、之前说过的话)时,先调用它",
          {"query": {"type": "string", "description": "要回忆的话题或问题"}}, ["query"]),
+    Tool("web_search", web_search,
+         "联网搜索,获取网上的最新信息。当用户问到需要上网查询的实时信息、新闻、事实时调用",
+         {"query": {"type": "string", "description": "搜索关键词"}}, ["query"]),
 ]

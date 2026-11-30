@@ -22,7 +22,6 @@ def judge(question: str, answer: str, expected: str) -> bool:
 TEST_CASES = [
     ("3 加 4 等于多少?",    "7"),
     ("5 乘以 6 等于多少?",  "30"),
-    ("北京今天天气怎么样?", "晴"),
     ("10 除以 2 等于多少?", "5"),
 ]
 
