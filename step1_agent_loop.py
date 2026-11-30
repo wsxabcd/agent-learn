@@ -222,28 +222,25 @@ def reset_memory():
     messages = [{"role": "system", "content": SYSTEM_PROMPT}]
 
 
-def check_contains(*keywords):
-    """生成一个'答案里是否包含某关键词'的判分函数"""
-    return lambda ans: any(k in ans for k in keywords)
 
 
 TEST_CASES = [
-    ("3 加 4 等于多少?", check_contains("7")),
-    ("5 乘以 6 等于多少?", check_contains("30")),
-    ("北京今天天气怎么样?", check_contains("晴")),
-    ("10 除以 2 等于多少?", check_contains("5")),
-]
+      ("3 加 4 等于多少?",      "7"),
+      ("5 乘以 6 等于多少?",    "30"),
+      ("北京今天天气怎么样?",   "晴"),
+      ("10 除以 2 等于多少?",   "5"),
+  ]
 
 
 def run_eval():
     """跑一遍评测:每题独立记忆,最后报通过率"""
     total = len(TEST_CASES)
     passed = 0
-    for i, (question, check) in enumerate(TEST_CASES, 1):
+    for i, (question, expected) in enumerate(TEST_CASES, 1):
         reset_memory()  # 关键:每题都用干净记忆
         print(f"\n========== 评测第 {i} 题: {question} ==========")
         answer = run_agent(question) or ""
-        ok = check(answer)
+        ok = judge(question, answer, expected)
         passed += 1 if ok else 0
         print(f"  >>> 判分: {'通过' if ok else '失败'}")
     print(f"\n========== 评测结果: {passed}/{total} 通过 ==========")
@@ -340,6 +337,18 @@ def run_agent(user_input: str, max_turns: int = 8):
     return None
 
 
+def judge(question: str, answer: str, expected: str) -> bool:
+    """用另一个 LLM 当判分员,判断回答是否正确"""
+    resp = client.chat.completions.create(
+        model=MODEL,
+        messages=[
+            {"role": "system", "content": "你是评测员。判断回答是否正确回答了问题。只输出一个字:对 或 错。"},
+            {"role": "user", "content": f"问题:{question}\n正确答案应包含:{expected}\n实际回答:{answer}"},
+        ],
+    )
+    verdict = resp.choices[0].message.content.strip()
+    print(f"  [判分员] {verdict}")
+    return "对" in verdict and "错" not in verdict
 
 
 if __name__ == "__main__":
