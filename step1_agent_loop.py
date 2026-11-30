@@ -216,12 +216,6 @@ SYSTEM_PROMPT = ("你是一个能读写文件、列目录、查天气、算数�
 messages = [{"role": "system", "content": SYSTEM_PROMPT}]
 
 
-def reset_memory():
-    """清空记忆,回到只有系统提示词的初始状态(评测每题都要用)"""
-    global messages
-    messages = [{"role": "system", "content": SYSTEM_PROMPT}]
-
-
 
 
 TEST_CASES = [
@@ -230,6 +224,29 @@ TEST_CASES = [
       ("北京今天天气怎么样?",   "晴"),
       ("10 除以 2 等于多少?",   "5"),
   ]
+
+
+SKILLS = {
+      "analyze_project": {
+          "description": "分析当前项目,生成一句话总结到 summary.txt",
+          "steps": (
+              "1. 用 list_files 列出所有文件\n"
+              "2. 识别主程序文件(通常是最大的 .py 或 main/app 开头的)\n"
+              "3. 用 read_file 读取主程序\n"
+              "4. 用一句话总结它的功能\n"
+              "5. 用 write_file 把总结写到 summary.txt"
+          ),
+      },
+  }
+
+
+
+def reset_memory():
+    """清空记忆,回到只有系统提示词的初始状态(评测每题都要用)"""
+    global messages
+    messages = [{"role": "system", "content": SYSTEM_PROMPT}]
+
+
 
 
 def run_eval():
@@ -372,5 +389,15 @@ def run_planned_agent(task: str, max_turns: int = 12):
     messages.append({"role": "system", "content": f"你的执行计划如下,请严格按照计划逐步完成:\n{plan}"})
     return run_agent(task)
 
+
+def run_skill(skill_name: str, task: str = ""):
+    """按技能里预写的固定流程执行任务"""
+    skill = SKILLS[skill_name]
+    reset_memory()
+    messages.append({"role": "system", "content":
+        f"你正在执行技能「{skill_name}」。严格按照以下步骤操作,不要遗漏:\n{skill['steps']}"})
+    return run_agent(task or skill["description"])
+
+
 if __name__ == "__main__":
-      run_planned_agent("帮我分析这个项目:列出所有文件,读取主程序文件,用一句话总结它做了什么,把总结写到 summary.txt")
+      run_skill("analyze_project")
