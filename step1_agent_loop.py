@@ -1,19 +1,12 @@
 # -*- coding: utf-8 -*-
-"""
-第 1 步:手写一个最小的「对话 + 工具调用」agent
-================================================
-看懂下面这个 while 循环,你就理解了 agent 的核心。
 
-运行:
-    python step1_agent_loop.py
-
-依赖:
-    pip install openai
-"""
 import json
+import math
 import os
-from openai import OpenAI
 from datetime import datetime
+
+from openai import OpenAI
+
 
 # ---------- 1. 读取密钥 ----------
 def _load_env(path):
@@ -103,6 +96,40 @@ def remember(fact: str) -> str:
     return f"已记住: {fact}"
 
 
+def embed(text: str):
+    """把文字变成向量(一串数字)"""
+    resp = client.embeddings.create(model="text-embedding-v3", input=text)
+    return resp.data[0].embedding
+
+
+def cosine_similarity(a, b):
+    """两个向量夹角的余弦,越接近 1 越相似"""
+    dot = sum(x * y for x, y in zip(a, b))
+    norm_a = math.sqrt(sum(x * x for x in a))
+    norm_b = math.sqrt(sum(x * x for x in b))
+    return dot / (norm_a * norm_b)
+
+
+def recall(query: str) -> str:
+    """从长期记忆里检索和 query 语义最相关的记忆(向量版)"""
+    if not os.path.exists(MEMORY_FILE):
+        return "(还没有长期记忆)"
+    with open(MEMORY_FILE, encoding="utf-8") as f:
+        facts = [line.strip() for line in f if line.strip()]
+
+    q_vec = embed(query)  # 问题的向量
+    scored = []
+    for fact in facts:
+        score = cosine_similarity(q_vec, embed(fact))
+        scored.append((score, fact))
+    scored.sort(reverse=True)  # 按相似度从高到低排
+
+    print("  [检索] 相关度排名:")  # 给人看的排名
+    for score, fact in scored:
+        print(f"    {score:.3f}  {fact}")
+
+    return scored[0][1]  # 只把最相关的那条给模型
+
 class Tool:
     """一个工具 = 名字 + 函数 + 说明书 + 参数,全部写在一处"""
 
@@ -170,6 +197,10 @@ TOOLS = [
            "把一条重要事实写入长期记忆,程序下次运行也记得。当用户说'记住…'时调用",
            {"fact": {"type": "string", "description": "要长期记住的事实"}},
            ["fact"]),
+      Tool("recall", recall,
+             "从长期记忆里检索相关信息。当用户问到需要回忆的事实(名字、偏好、之前说过的话)时,先调用它",
+             {"query": {"type": "string", "description": "要回忆的话题或问题"}},
+             ["query"]),
   ]
 
 
@@ -225,14 +256,7 @@ def compress_history():
     print(f"  [压缩] 历史 {total} 字符 → 摘要 {len(summary)} 字符")
 
 
-def load_long_term_memory():
-    """启动时把长期记忆文件读回 messages(跨运行持久)"""
-    if os.path.exists(MEMORY_FILE):
-        with open(MEMORY_FILE, encoding="utf-8") as f:
-            content = f.read().strip()
-        if content:
-            messages.append({"role": "system", "content": f"[长期记忆] {content}"})
-            print(f"  [记忆] 已加载长期记忆({len(content)} 字符)")
+
 
 # ---------- 3. 核心:agent 循环 ----------
 def run_agent(user_input: str, max_turns: int = 8):
@@ -282,8 +306,8 @@ def run_agent(user_input: str, max_turns: int = 8):
     return None
 
 
-load_long_term_memory()  # 启动时加载长期记忆
 
 
 if __name__ == "__main__":
-    run_agent("我叫什么?我喜欢喝什么?")
+    run_agent("我住在哪个城市?")
+    run_agent("我喜欢喝什么?")
