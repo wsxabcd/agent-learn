@@ -26,7 +26,7 @@ TEST_CASES = [
 ]
 
 
-def run_eval(agent=None):
+async def run_eval(agent=None):
     """跑一遍评测:每题独立记忆,最后报通过率。"""
     if agent is None:
         agent = Agent("通用助手", SYSTEM_PROMPT, TOOLS)
@@ -36,7 +36,7 @@ def run_eval(agent=None):
     for i, (question, expected) in enumerate(TEST_CASES, 1):
         agent.reset()  # 关键:每题都用干净记忆
         print(f"\n========== 评测第 {i} 题: {question} ==========")
-        answer = agent.run(question) or ""
+        answer = await agent.run(question) or ""
         ok = judge(question, answer, expected)
         passed += 1 if ok else 0
         print(f"  >>> 判分: {'通过' if ok else '失败'}")

@@ -31,20 +31,20 @@ def make_plan(task: str) -> str:
     return resp.choices[0].message.content
 
 
-def run_skill(skill_name: str, task: str = ""):
+async def run_skill(skill_name: str, task: str = ""):
     """按技能里预写的固定流程执行任务。"""
     skill = SKILLS[skill_name]
     agent = Agent("技能执行者", SYSTEM_PROMPT, TOOLS)
     agent.messages.append({"role": "system", "content":
         f"你正在执行技能「{skill_name}」。严格按照以下步骤操作,不要遗漏:\n{skill['steps']}"})
-    return agent.run(task or skill["description"])
+    return await agent.run(task or skill["description"])
 
 
-def run_planned_agent(task: str):
+async def run_planned_agent(task: str):
     """先规划,再带着计划执行。"""
     plan = make_plan(task)
     print(f"\n===== 【计划】 =====\n{plan}\n===== 【开始执行】 =====")
     agent = Agent("规划执行者", SYSTEM_PROMPT, TOOLS)
     agent.messages.append({"role": "system", "content":
         f"你的执行计划如下,请严格按照计划逐步完成:\n{plan}"})
-    return agent.run(task)
+    return await agent.run(task)
